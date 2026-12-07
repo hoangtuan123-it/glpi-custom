@@ -55,7 +55,10 @@
     {# Support custom fields for generic assets #}
     {% set custom_fields = custom_fields|default({}) %}
     {% set field_order = field_order|default(item.getFormFields()) %}
-    {% set has_third_col = item_has_pictures or (not item.isNewItem() and item_type in config("asset_types")) %}
+    {% if item_type == 'Computer' %}
+        {% set field_order = field_order|filter((field) => field != 'image' and field != 'pictures') %}
+    {% endif %}
+    {% set has_third_col = item_has_pictures or item_type == 'Computer' or (not item.isNewItem() and item_type in config("asset_types")) %}
 
    <div class="card-body d-flex flex-wrap">
       <div class="col-12 col-xxl-{{ has_third_col ? '9' : '12' }} flex-column">

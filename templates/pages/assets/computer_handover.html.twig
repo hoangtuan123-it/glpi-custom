@@ -1,0 +1,98 @@
+{#
+ # ---------------------------------------------------------------------
+ #
+ # GLPI - Gestionnaire Libre de Parc Informatique
+ #
+ # http://glpi-project.org
+ #
+ # @copyright 2015-2026 Teclib' and contributors.
+ # @licence   https://www.gnu.org/licenses/gpl-3.0.html
+ #
+ # ---------------------------------------------------------------------
+ #}
+
+{% import 'components/form/fields_macros.html.twig' as fields %}
+
+{% set header_params = call('Computer::getHeaderParameters') %}
+{{ call('Html::header', header_params) }}
+
+<div class="computer-handover mx-3">
+    <h1>{{ __('Biên bản giao nhận') }}</h1>
+
+    {% if error_message is not empty %}
+        <div class="alert alert-warning" role="alert">{{ error_message }}</div>
+    {% endif %}
+
+    <form method="post" action="{{ path('/Computer/Handover') }}" class="card card-body mb-3">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token(true) }}">
+        {{ fields.dropdownField(
+            'Computer',
+            'computer_ids',
+            computer_ids,
+            __('Computers'),
+            {
+                'multiple': true,
+                'full_width': true,
+            }
+        ) }}
+        {{ fields.textField(
+            'recipient_name',
+            recipient_name,
+            __('Recipient'),
+            {'full_width': true}
+        ) }}
+        <div>
+            <button type="submit" class="btn btn-primary" name="action" value="preview">
+                {{ __('Preview') }}
+            </button>
+        </div>
+    </form>
+
+    {% if computers is not empty %}
+        <section class="card card-body">
+            <h2>{{ __('Biên bản giao nhận') }}</h2>
+            <p>{{ __('Bên giao') }}: {{ sender_name }}</p>
+            <p>{{ __('Bên nhận') }}: {{ recipient_name }}</p>
+
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th scope="col">STT</th>
+                            <th scope="col">Nội dung</th>
+                            <th scope="col">ĐVT</th>
+                            <th scope="col">Số lượng</th>
+                            <th scope="col">Bộ phận</th>
+                            <th scope="col">Ghi chú</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for computer in computers %}
+                            <tr>
+                                <td>{{ loop.index }}</td>
+                                <td>{{ computer.description }}</td>
+                                <td>{{ computer.unit }}</td>
+                                <td>{{ computer.quantity }}</td>
+                                <td>{{ computer.department }}</td>
+                                <td>{{ computer.note }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <form method="post" action="{{ path('/Computer/Handover') }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token(true) }}">
+                {% for computer in computers %}
+                    <input type="hidden" name="computer_ids[]" value="{{ computer.id }}">
+                {% endfor %}
+                <input type="hidden" name="recipient_name" value="{{ recipient_name }}">
+                <button type="submit" class="btn btn-success" name="action" value="export">
+                    {{ __('Export') }} DOCX
+                </button>
+            </form>
+        </section>
+    {% endif %}
+</div>
+
+{{ call('Html::footer') }}

@@ -34,6 +34,14 @@
 
 {{ call('Html::header', header_params) }}
 
+{% if class == 'Computer' and call('Computer::canView') %}
+    <div class="mb-3 d-flex justify-content-end">
+        <a class="btn btn-primary" href="{{ path('/Computer/Handover') }}">
+            {{ __('Biên bản giao nhận') }}
+        </a>
+    </div>
+{% endif %}
+
 {{ call('Glpi\\Search\\SearchEngine::show', [class]) }}
 
 {{ call('Html::footer') }}

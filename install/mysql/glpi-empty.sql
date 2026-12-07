@@ -972,6 +972,8 @@ CREATE TABLE `glpi_computers` (
   `name` varchar(255) DEFAULT NULL,
   `serial` varchar(255) DEFAULT NULL,
   `otherserial` varchar(255) DEFAULT NULL,
+  `image` varchar(255) DEFAULT NULL,
+  `pictures` text,
   `contact` varchar(255) DEFAULT NULL,
   `contact_num` varchar(255) DEFAULT NULL,
   `users_id_tech` int unsigned NOT NULL DEFAULT '0',

@@ -34,46 +34,23 @@
 
 {% set model_itemtype = item.getModelClass() %}
 {% set gallery_type = gallery_type|default('') %}
-{% if model_itemtype is not null or item is usingtrait('Glpi\\Features\\AssetImage') %}
+{% set has_qr = not item.isNewItem() and item.getType() in config("asset_types") %}
+{% set can_create_computer_image = (item.isNewItem() or (params['withtemplate']|default(0)) == 2) and item.canCreate() and item.canCreateItem() %}
+{% set can_update_computer_image = item.canUpdate() and item.canUpdateItem() %}
+{% set has_image_upload = item.getType() == 'Computer' and (can_create_computer_image or can_update_computer_image) %}
+{% set is_computer_from_template = item.getType() == 'Computer' and (params['withtemplate']|default(0)) == 2 %}
+{% set computer_image = not is_computer_from_template and item.isField('image') and item.fields['image'] is not empty ? item.fields['image'] : null %}
 
+{% if model_itemtype is not null or item is usingtrait('Glpi\\Features\\AssetImage') or has_qr or has_image_upload or computer_image is not empty %}
     {% set picture_single = item.getItemtypeOrModelPicture('picture') %}
     {% set picture_front = item.getItemtypeOrModelPicture('picture_front') %}
     {% set picture_rear = item.getItemtypeOrModelPicture('picture_rear') %}
     {% set pictures_misc = item.getItemtypeOrModelPicture('pictures') %}
-    {% set has_pictures = picture_single is not empty or picture_front is not empty or picture_rear is not empty or pictures_misc is not empty %}
-    {% set has_qr = not item.isNewItem() and item.getType() in config("asset_types") %}
+    {% set has_pictures = not is_computer_from_template and (picture_single is not empty or picture_front is not empty or picture_rear is not empty or pictures_misc is not empty) %}
 
-    {% if has_pictures or has_qr %}
+    {% if has_pictures or has_qr or has_image_upload or computer_image is not empty %}
         <div class="{{ gallery_type == 'horizontal' ? 'col-12 me-n2' : '' }} d-flex flex-column card">
             <div class="card-body">
-                {% if has_pictures %}
-                    <h3 class="mb-3">
-                        {{ _n('Picture', 'Pictures', get_plural_number()) }}
-                    </h3>
-
-                    <div class="d-flex">
-                        {% if picture_single is not empty %}
-                            {% set picture_single = picture_single|first %}
-                            {% set imgs = [picture_single|merge({'title': _n('Picture', 'Pictures', 1)})] %}
-                        {% else %}
-                            {% if picture_front is not empty or picture_rear is not empty or pictures_misc is not empty %}
-                                {% set imgs = [] %}
-                                {% if picture_front|length >= 1 %}
-                                    {% set picture_front = picture_front|first %}
-                                    {% set imgs = imgs|merge([picture_front|merge({'title': __('Front picture')})]) %}
-                                {% endif %}
-                                {% if picture_rear|length >= 1 %}
-                                    {% set picture_rear = picture_rear|first %}
-                                    {% set imgs = imgs|merge([picture_rear|merge({'title': __('Rear picture')})]) %}
-                                {% endif %}
-                                {% if pictures_misc is not empty %}
-                                    {% set imgs = imgs|merge(pictures_misc) %}
-                                {% endif %}
-                            {% endif %}
-                        {% endif %}
-                        {{ include('components/photoswipe.html.twig', {'imgs': imgs, 'gallery_type': gallery_type}) }}
-                    </div>
-                {% endif %}
                 {% if has_qr %}
                     {{ fields.htmlField(
                         'qrcode',
@@ -84,6 +61,111 @@
                             'helper': __('Scan this QRCode to be redirected to the asset page from your mobile device'),
                         }
                     ) }}
+                {% endif %}
+                {% if computer_image is not empty %}
+                    {{ fields.imageField(
+                        'image',
+                        computer_image|picture_url,
+                        __('Picture'),
+                        {
+                            'clearable': has_image_upload,
+                            'style': 'max-width: 100%; max-height: 220px; object-fit: contain;',
+                            'alt': __('Picture'),
+                        }
+                    ) }}
+                {% endif %}
+                {% if has_pictures %}
+                    <h3 class="mb-3">
+                        {{ _n('Picture', 'Pictures', get_plural_number()) }}
+                    </h3>
+
+                    <div class="d-flex">
+                        {% if picture_single is not empty %}
+                            {% set picture_single = picture_single|first %}
+                            {% set imgs = [picture_single|merge({'title': _n('Picture', 'Pictures', 1)})] %}
+                        {% else %}
+                            {% set imgs = [] %}
+                            {% if picture_front|length >= 1 %}
+                                {% set picture_front = picture_front|first %}
+                                {% set imgs = imgs|merge([picture_front|merge({'title': __('Front picture')})]) %}
+                            {% endif %}
+                            {% if picture_rear|length >= 1 %}
+                                {% set picture_rear = picture_rear|first %}
+                                {% set imgs = imgs|merge([picture_rear|merge({'title': __('Rear picture')})]) %}
+                            {% endif %}
+                            {% if pictures_misc is not empty %}
+                                {% set imgs = imgs|merge(pictures_misc) %}
+                            {% endif %}
+                        {% endif %}
+                        {{ include('components/photoswipe.html.twig', {'imgs': imgs, 'gallery_type': gallery_type}) }}
+                    </div>
+                {% endif %}
+                {% if has_image_upload %}
+                    {% set computer_picture_preview_id = 'computer_picture_preview_' ~ random() %}
+                    {{ fields.fileField(
+                        'pictures',
+                        null,
+                        __('Pictures'),
+                        {
+                            'onlyimages': true,
+                            'multiple': true,
+                            'full_width': true,
+                        }
+                    ) }}
+                    <div id="{{ computer_picture_preview_id }}" class="d-flex flex-wrap gap-2 mt-2" aria-live="polite"></div>
+                    <script>
+                        (() => {
+                            const input = document.querySelector('[data-uploader-name="pictures"]');
+                            const preview = document.getElementById('{{ computer_picture_preview_id|e('js') }}');
+                            if (!(input instanceof HTMLInputElement) || preview === null) {
+                                return;
+                            }
+
+                            const previews = new Map();
+                            input.addEventListener('change', (event) => {
+                                const files = event.target instanceof HTMLInputElement ? event.target.files : null;
+                                if (files === null) {
+                                    return;
+                                }
+
+                                for (const file of files) {
+                                    if (!file.type.startsWith('image/') && !/\.(gif|jpe?g|png|bmp|webp|avif)$/i.test(file.name)) {
+                                        continue;
+                                    }
+
+                                    const key = `${file.name}:${file.size}:${file.lastModified}`;
+                                    if (previews.has(key)) {
+                                        continue;
+                                    }
+
+                                    const image = document.createElement('img');
+                                    const image_url = URL.createObjectURL(file);
+                                    image.src = image_url;
+                                    image.alt = file.name;
+                                    image.className = 'img-thumbnail';
+                                    image.style.maxWidth = '90px';
+                                    image.style.maxHeight = '90px';
+                                    image.style.objectFit = 'cover';
+
+                                    const caption = document.createElement('small');
+                                    caption.className = 'd-block text-muted text-break';
+                                    caption.textContent = file.name;
+
+                                    const figure = document.createElement('figure');
+                                    figure.className = 'm-1 text-center';
+                                    figure.append(image, caption);
+                                    preview.append(figure);
+                                    previews.set(key, image_url);
+                                }
+                            }, true);
+
+                            window.addEventListener('beforeunload', () => {
+                                for (const image_url of previews.values()) {
+                                    URL.revokeObjectURL(image_url);
+                                }
+                            });
+                        })();
+                    </script>
                 {% endif %}
             </div>
         </div>

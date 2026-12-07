@@ -34,6 +34,7 @@
  */
 
 use Glpi\Asset\Asset_PeripheralAsset;
+use Glpi\Features\AssetImage;
 use Glpi\Features\AssignableItem;
 use Glpi\Features\AssignableItemInterface;
 use Glpi\Features\Clonable;
@@ -48,6 +49,7 @@ use Glpi\Socket;
  **/
 class Computer extends CommonDBTM implements AssignableItemInterface, DCBreadcrumbInterface, StateInterface
 {
+    use AssetImage;
     use DCBreadcrumb;
     /** @use Clonable<static> */
     use Clonable;
@@ -55,6 +57,7 @@ class Computer extends CommonDBTM implements AssignableItemInterface, DCBreadcru
     use Glpi\Features\State;
     use AssignableItem {
         prepareInputForAdd as prepareInputForAddAssignableItem;
+        prepareInputForUpdate as prepareInputForUpdateAssignableItem;
         post_updateItem as post_updateItemAssignableItem;
     }
 
@@ -346,6 +349,7 @@ class Computer extends CommonDBTM implements AssignableItemInterface, DCBreadcru
 
     public function prepareInputForAdd($input)
     {
+        $is_template_copy = isset($input['id']) && (int) $input['id'] > 0;
         if (isset($input["id"]) && ($input["id"] > 0)) {
             $input["_oldID"] = $input["id"];
         }
@@ -353,12 +357,85 @@ class Computer extends CommonDBTM implements AssignableItemInterface, DCBreadcru
         unset($input['withtemplate']);
 
         $input = $this->prepareInputForAddAssignableItem($input);
+        if ($input === false) {
+            return false;
+        }
+
+        if ($is_template_copy) {
+            $item_id = $this->fields['id'] ?? 0;
+            $this->fields['id'] = 0;
+            try {
+                $input = $this->managePictures($input);
+            } finally {
+                $this->fields['id'] = $item_id;
+            }
+        } else {
+            $input = $this->managePictures($input);
+        }
+
+        return $this->manageImage($input, true);
+    }
+
+    public function prepareInputForUpdate($input)
+    {
+        $input = $this->prepareInputForUpdateAssignableItem($input);
+        if ($input === false) {
+            return false;
+        }
+
+        return $this->manageImage($this->managePictures($input));
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, mixed>
+     */
+    private function manageImage(array $input, bool $is_add = false): array
+    {
+        unset($input['image']);
+
+        if (!empty($input['_blank_image'])) {
+            $input['image'] = '';
+            if (!$is_add && !empty($this->fields['image'])) {
+                Toolbox::deletePicture($this->fields['image']);
+            }
+        }
+
+        if (isset($input['_image']) && is_array($input['_image']) && $input['_image'] !== []) {
+            $filename = array_shift($input['_image']);
+            if (!is_string($filename) || basename($filename) !== $filename) {
+                Session::addMessageAfterRedirect(__s('Unable to save picture file.'), true, ERROR);
+            } else {
+                $src = GLPI_TMP_DIR . '/' . $filename;
+                if ($destination = Toolbox::savePicture($src, 'computer_')) {
+                    $input['image'] = $destination;
+                    if (!$is_add && !empty($this->fields['image'])) {
+                        Toolbox::deletePicture($this->fields['image']);
+                    }
+                } else {
+                    Session::addMessageAfterRedirect(__s('Unable to save picture file.'), true, ERROR);
+                }
+            }
+        }
+
         return $input;
     }
 
 
     public function cleanDBonPurge()
     {
+        if (!empty($this->fields['image'])) {
+            Toolbox::deletePicture($this->fields['image']);
+        }
+        if ($this->isField('pictures')) {
+            foreach (array_unique(importArrayFromDB($this->fields['pictures'])) as $picture) {
+                if (is_string($picture) && $picture !== '') {
+                    Toolbox::deletePicture($picture);
+                }
+            }
+        }
+
         $this->deleteChildrenAndRelationsFromDb(
             [
                 Asset_PeripheralAsset::class,
